@@ -86,6 +86,10 @@ Ideas outside these limits are parked as issues labeled `later`.
 - The simulated ERP is a SQL Server database. Real file-based ERPs are slower to read and have driver quirks, so a production version lands in the tens of seconds, not instant.
 - I use AI coding tools (Claude Code) throughout. I do not move on from a file until I can explain every part of it. Notes on what I built and learned at each milestone are in [docs/notes](docs/notes).
 
+## How I work
+
+Each issue gets its own branch, named `<issue number>-<short-name>` (for example `10-reader-interface`). Work reaches `main` only through a pull request whose description says `Closes #N`, so the issue closes itself when the pull request merges. Pull requests are squash-merged, so `main` gets one commit per issue. `main` is protected by a ruleset: no direct pushes and no force pushes.
+
 ## Running it locally
 
 These steps set the project up on a new Windows computer. More steps will be added as each milestone lands.
