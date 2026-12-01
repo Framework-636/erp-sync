@@ -1,16 +1,39 @@
+using ErpSync.Bridge.Reading;
+
 namespace ErpSync.Bridge;
 
-public class Worker(ILogger<Worker> logger) : BackgroundService
+public class Worker(IErpReader erpReader, ILogger<Worker> logger) : BackgroundService
 {
+    // Temporary: these column lists move to appsettings.json in #11.
+    private static readonly TableDefinition[] Tables =
+    [
+        new()
+        {
+            Name = "Item",
+            KeyColumns = ["ItemCode"],
+            Columns = ["Description", "ProductLine", "Category", "Brand", "UnitOfMeasure", "CasePack",
+                       "UpcCode", "Weight", "StandardCost", "ListPrice", "Status", "Taxable"],
+        },
+        new()
+        {
+            Name = "ItemWarehouse",
+            KeyColumns = ["ItemCode", "WarehouseCode"],
+            Columns = ["QuantityOnHand", "QuantityOnSalesOrder", "QuantityOnPurchaseOrder",
+                       "QuantityBackordered", "ReorderPoint"],
+        },
+    ];
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            if (logger.IsEnabled(LogLevel.Information))
+            foreach (var table in Tables)
             {
-                logger.LogInformation("Worker running at: {time}", DateTimeOffset.Now);
+                var rows = await erpReader.ReadTableAsync(table, stoppingToken);
+                logger.LogInformation("Read {Count} rows from {Table}", rows.Count, table.Name);
             }
-            await Task.Delay(1000, stoppingToken);
+
+            await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
         }
     }
 }
