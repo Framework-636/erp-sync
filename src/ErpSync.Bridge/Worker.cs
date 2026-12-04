@@ -1,33 +1,24 @@
 using ErpSync.Bridge.Reading;
+using Microsoft.Extensions.Options;
 
 namespace ErpSync.Bridge;
 
-public class Worker(IErpReader erpReader, ILogger<Worker> logger) : BackgroundService
+public class Worker(IErpReader erpReader, IOptions<BridgeOptions> options, ILogger<Worker> logger)
+    : BackgroundService
 {
-    // Temporary: these column lists move to appsettings.json in #11.
-    private static readonly TableDefinition[] Tables =
-    [
-        new()
-        {
-            Name = "Item",
-            KeyColumns = ["ItemCode"],
-            Columns = ["Description", "ProductLine", "Category", "Brand", "UnitOfMeasure", "CasePack",
-                       "UpcCode", "Weight", "StandardCost", "ListPrice", "Status", "Taxable"],
-        },
-        new()
-        {
-            Name = "ItemWarehouse",
-            KeyColumns = ["ItemCode", "WarehouseCode"],
-            Columns = ["QuantityOnHand", "QuantityOnSalesOrder", "QuantityOnPurchaseOrder",
-                       "QuantityBackordered", "ReorderPoint"],
-        },
-    ];
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var tables = options.Value.Tables;
+
+        foreach (var table in tables)
+        {
+            logger.LogInformation("Watching {Table}: key ({Keys}), {Count} columns",
+                table.Name, string.Join(", ", table.KeyColumns), table.Columns.Length);
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
-            foreach (var table in Tables)
+            foreach (var table in tables)
             {
                 var rows = await erpReader.ReadTableAsync(table, stoppingToken);
                 logger.LogInformation("Read {Count} rows from {Table}", rows.Count, table.Name);
