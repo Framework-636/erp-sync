@@ -125,6 +125,7 @@ No passwords or keys are stored in this repo. Each computer keeps its own in .NE
 | Project                    | Setting                        | What it is                                                          |
 | -------------------------- | ------------------------------ | ------------------------------------------------------------------- |
 | `src/ErpSync.ErpSimulator` | `ConnectionStrings:ErpStandIn` | How the simulator reaches the stand-in ERP database (set in step 5) |
+| `src/ErpSync.Api`          | `ConnectionStrings:Cloud`      | How the API reaches the cloud copy database (set in step 6)         |
 
 `dotnet user-secrets list --project <project>` shows what's set on this computer.
 

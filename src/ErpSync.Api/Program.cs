@@ -1,4 +1,14 @@
+using ErpSync.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
+
+var cloudConnectionString = builder.Configuration.GetConnectionString("Cloud")
+    ?? throw new InvalidOperationException(
+        "Connection string 'Cloud' is missing. Set it with dotnet user-secrets (see README).");
+
+// Register the DbContext so endpoints can ask for a CloudDbContext and get one per request.
+builder.Services.AddDbContext<CloudDbContext>(options => options.UseSqlServer(cloudConnectionString));
 
 // OpenAPI describes every endpoint as JSON (at /openapi/v1.json in Development).
 builder.Services.AddOpenApi();
