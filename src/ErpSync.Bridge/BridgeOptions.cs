@@ -10,4 +10,10 @@ public sealed class BridgeOptions
     public const string SectionName = "Bridge";
 
     public List<TableDefinition> Tables { get; init; } = [];
+
+    /// <summary>Seconds between cycles.</summary>
+    public int IntervalSeconds { get; init; } = 15;
+
+    /// <summary>The SQLite file that remembers fingerprints. Relative paths are inside the Bridge project folder.</summary>
+    public string StatePath { get; init; } = "bridge-state.db";
 }
