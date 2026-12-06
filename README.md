@@ -168,6 +168,23 @@ dotnet run --project src/ErpSync.ErpSimulator -- run      # changes quantities e
 
 `seed --reset` deletes all items and seeds again, giving the same data every time. `run 10` changes things every 10 seconds instead of 3.
 
+### 6. Create the cloud copy database
+
+Save the API's connection string. It's the same server, with a different database:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:Cloud" "Server=127.0.0.1,1433;Database=ErpSyncCloud;User Id=sa;Password=YOUR-PASSWORD;TrustServerCertificate=True" --project src/ErpSync.Api
+```
+
+Then create or update the database from the migrations in `src/ErpSync.Api/Data/Migrations`:
+
+```powershell
+dotnet tool restore
+dotnet ef database update --project src/ErpSync.Api
+```
+
+Start the API with `dotnet run --project src/ErpSync.Api`. `http://localhost:5147/health` should answer `Healthy`.
+
 ## About
 
 Built by Mitch Tully, founder of Framework Marketing. I connect ERPs to websites, marketplaces, and shipping systems.
