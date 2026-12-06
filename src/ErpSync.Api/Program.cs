@@ -15,8 +15,9 @@ builder.Services.AddOpenApi();
 
 // Health checks: a standard way for Azure (M5) and humans to ask "are you up?".
 // In #30 we add a database check here, so /health also proves the API can reach SQL Server.
-builder.Services.AddHealthChecks();
-
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<CloudDbContext>();
+    
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
