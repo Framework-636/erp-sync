@@ -13,4 +13,10 @@ public interface IFingerprintStore
 
     /// <summary>Saves a cycle's changes: inserts and updates are written, deletes are removed. All or nothing.</summary>
     Task ApplyAsync(string table, IReadOnlyList<RowChange> changes, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The revision number for the next push. Saved before it's returned, and never goes down,
+    /// even across restarts. The API uses it to ignore resends and stale changes (#36).
+    /// </summary>
+    Task<long> NextRevisionAsync(CancellationToken cancellationToken);
 }

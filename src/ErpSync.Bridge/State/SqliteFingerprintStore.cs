@@ -10,9 +10,11 @@ namespace ErpSync.Bridge.State;
 public sealed class SqliteFingerprintStore : IFingerprintStore
 {
     private readonly string _connectionString;
+    private readonly TimeProvider _clock;
 
-    public SqliteFingerprintStore(string filePath)
+    public SqliteFingerprintStore(string filePath, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = filePath }.ToString();
 
         // Create the table the first time. Safe to run every startup.
@@ -25,6 +27,12 @@ public sealed class SqliteFingerprintStore : IFingerprintStore
                 RowKey      TEXT NOT NULL,
                 Fingerprint TEXT NOT NULL,
                 PRIMARY KEY (TableName, RowKey)
+            );
+
+            -- Small name/value table for anything else the bridge must remember (#38: the last revision).
+            CREATE TABLE IF NOT EXISTS Meta (
+                Name  TEXT    NOT NULL PRIMARY KEY,
+                Value INTEGER NOT NULL
             );
             """;
         command.ExecuteNonQuery();
@@ -95,5 +103,33 @@ public sealed class SqliteFingerprintStore : IFingerprintStore
         }
 
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<long> NextRevisionAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = connection.BeginTransaction();
+
+        await using var read = connection.CreateCommand();
+        read.CommandText = "SELECT Value FROM Meta WHERE Name = 'LastRevision'";
+        var last = (long?)await read.ExecuteScalarAsync(cancellationToken) ?? 0;
+
+        // Whichever is bigger: one more than last time, or the current time in milliseconds.
+        // "last + 1" guarantees it always goes up, even if the PC clock is moved backwards.
+        // "now in ms" guarantees a fresh start (bridge-state.db deleted, new PC) still lands above
+        // every revision the API already has, so the API's "only if newer" rule doesn't skip everything.
+        var next = Math.Max(last + 1, _clock.GetUtcNow().ToUnixTimeMilliseconds());
+
+        await using var write = connection.CreateCommand();
+        write.CommandText = """
+            INSERT INTO Meta (Name, Value) VALUES ('LastRevision', $value)
+            ON CONFLICT (Name) DO UPDATE SET Value = excluded.Value
+            """;
+        write.Parameters.AddWithValue("$value", next);
+        await write.ExecuteNonQueryAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return next;
     }
 }
