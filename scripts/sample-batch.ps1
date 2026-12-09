@@ -2,12 +2,20 @@
 $body = @'
 {
   "table": "ItemWarehouse",
-  "revision": 2,
+  "revision": 4,
   "changes": [
     {
-      "kind": "Delete",
+      "kind": "Update",
       "key": { "ItemCode": "TEST-1", "WarehouseCode": "MAIN" },
-      "values": null
+      "values": {
+        "ItemCode": "TEST-1",
+        "WarehouseCode": "MAIN",
+        "QuantityOnHand": 7,
+        "QuantityOnSalesOrder": 0,
+        "QuantityOnPurchaseOrder": 0,
+        "QuantityBackordered": 0,
+        "ReorderPoint": 5
+      }
     }
   ]
 }
