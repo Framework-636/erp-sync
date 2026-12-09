@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using ErpSync.Bridge.Detection;
 using ErpSync.Bridge.Fingerprinting;
+using ErpSync.Bridge.Pushing;
 using ErpSync.Bridge.Reading;
 using ErpSync.Bridge.State;
 using Microsoft.Extensions.Options;
@@ -9,12 +10,13 @@ namespace ErpSync.Bridge;
 
 /// <summary>
 /// The bridge's main loop. Every cycle, for each table:
-///   read rows -> fingerprint them -> load last cycle's fingerprints -> compare -> log -> save.
+///   read rows -> fingerprint them -> load last cycle's fingerprints -> compare -> log -> push to the API -> save.
 /// A failed cycle is logged and the next one tries again; only Ctrl+C (or a service stop) ends the loop.
 /// </summary>
 public class Worker(
     IErpReader erpReader,
     IFingerprintStore store,
+    IngestClient ingestClient,
     IOptions<BridgeOptions> options,
     ILogger<Worker> logger) : BackgroundService
 {
@@ -65,6 +67,7 @@ public class Worker(
 
             var rows = await erpReader.ReadTableAsync(table, cancellationToken);
             var current = rows.ToDictionary(r => r.Key, RowFingerprinter.Compute);
+            var rowsByKey = rows.ToDictionary(r => r.Key);
             var previous = await store.LoadAsync(table.Name, cancellationToken);
 
             var changes = ChangeDetector.Compare(previous, current);
@@ -94,8 +97,23 @@ public class Worker(
                 logger.LogInformation("  ...and {More} more", changes.Count - ExamplesToLog);
             }
 
-            // Save last, after everything above worked. In M3 the push to the API goes just before this,
-            // so fingerprints are only saved once the cloud has the changes.
+            // Push to the API. If any request fails (API down, network, 401, 500), this throws,
+            // the cycle is logged as failed, and the save below never runs. Next cycle finds the
+            // same changes again and resends them with a newer revision. That's the retry (#38).
+            var revision = await store.NextRevisionAsync(cancellationToken);
+            var batches = BatchBuilder.Build(table, changes, rowsByKey, revision, options.Value.PushBatchSize);
+            int applied = 0, skipped = 0;
+            foreach (var batch in batches)
+            {
+                var result = await ingestClient.PushAsync(batch, cancellationToken);
+                applied += result.Applied;
+                skipped += result.Skipped;
+            }
+
+            logger.LogInformation("{Table}: pushed revision {Revision} in {Requests} request(s): {Applied} applied, {Skipped} skipped",
+                table.Name, revision, batches.Count, applied, skipped);
+
+            // Save last, only once the cloud has the changes.
             await store.ApplyAsync(table.Name, changes, cancellationToken);
         }
     }

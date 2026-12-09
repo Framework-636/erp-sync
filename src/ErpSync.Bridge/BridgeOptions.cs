@@ -16,4 +16,10 @@ public sealed class BridgeOptions
 
     /// <summary>The SQLite file that remembers fingerprints. Relative paths are inside the Bridge project folder.</summary>
     public string StatePath { get; init; } = "bridge-state.db";
+
+    /// <summary>Where the API lives. Locally http://localhost:5147/; in M5, the Azure address.</summary>
+    public string ApiBaseUrl { get; init; } = "";
+
+    /// <summary>Most changes sent in one request. The first sync of ~15,000 rows goes as ~30 requests.</summary>
+    public int PushBatchSize { get; init; } = 500;
 }
