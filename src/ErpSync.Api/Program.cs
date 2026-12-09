@@ -1,9 +1,18 @@
 using ErpSync.Api.Data;
 using ErpSync.Api.Ingest;
+using ErpSync.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// The shared secret the bridge signs requests with. Same value in the bridge's user secrets.
+var signingSecret = builder.Configuration["Signing:Secret"] ?? "";
+if (signingSecret.Length < 32)
+{
+    throw new InvalidOperationException(
+        "Signing:Secret is missing or shorter than 32 characters. Set it with dotnet user-secrets (see README).");
+}
 
 var cloudConnectionString = builder.Configuration.GetConnectionString("Cloud")
     ?? throw new InvalidOperationException(
@@ -33,6 +42,12 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+// Every /api request must be signed by the bridge (#34). /health and /openapi stay open,
+// because Azure and people need to reach those without the secret.
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/api"),
+    api => api.UseMiddleware<SignatureVerificationMiddleware>(signingSecret));
 
 app.MapHealthChecks("/health");
 

@@ -17,4 +17,8 @@
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.15" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\ErpSync.Shared\ErpSync.Shared.csproj" />
+  </ItemGroup>
+
 </Project>
