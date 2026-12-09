@@ -122,10 +122,12 @@ dotnet nuget add source https://api.nuget.org/v3/index.json -n nuget.org
 
 No passwords or keys are stored in this repo. Each computer keeps its own in .NET user secrets, a file in your Windows profile (`%APPDATA%\Microsoft\UserSecrets\`) that sits outside the repo folder.
 
-| Project                    | Setting                        | What it is                                                          |
-| -------------------------- | ------------------------------ | ------------------------------------------------------------------- |
-| `src/ErpSync.ErpSimulator` | `ConnectionStrings:ErpStandIn` | How the simulator reaches the stand-in ERP database (set in step 5) |
-| `src/ErpSync.Api`          | `ConnectionStrings:Cloud`      | How the API reaches the cloud copy database (set in step 6)         |
+| Project                    | Setting                        | What it is                                                                            |
+| -------------------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
+| `src/ErpSync.ErpSimulator` | `ConnectionStrings:ErpStandIn` | How the simulator reaches the stand-in ERP database (set in step 5)                   |
+| `src/ErpSync.Api`          | `ConnectionStrings:Cloud`      | How the API reaches the cloud copy database (set in step 6)                           |
+| `src/ErpSync.Api`          | `Signing:Secret`               | Shared secret for checking the bridge's request signatures (same value as the bridge) |
+| `src/ErpSync.Bridge`       | `Signing:Secret`               | Shared secret for signing requests to the API (same value as the API)                 |
 
 `dotnet user-secrets list --project <project>` shows what's set on this computer.
 

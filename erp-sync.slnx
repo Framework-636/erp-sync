@@ -3,6 +3,7 @@
     <Project Path="src/ErpSync.Api/ErpSync.Api.csproj" />
     <Project Path="src/ErpSync.Bridge/ErpSync.Bridge.csproj" />
     <Project Path="src/ErpSync.ErpSimulator/ErpSync.ErpSimulator.csproj" />
+    <Project Path="src/ErpSync.Shared/ErpSync.Shared.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ErpSync.Api.Tests/ErpSync.Api.Tests.csproj" />
