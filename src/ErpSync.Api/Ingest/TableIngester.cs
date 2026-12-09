@@ -62,6 +62,15 @@ public abstract class TableIngester<TRow>(CloudDbContext db, TimeProvider clock)
             var key = KeyOf(change.Key);
             existing.TryGetValue(key, out var row);
 
+            // The "only if newer" rule. A row we already hold at this revision or a later one wins:
+            //  - the same batch sent twice (the first reply got lost) changes nothing the second time;
+            //  - a late, older batch can't overwrite newer data, or bring a deleted row back to life.
+            if (row is not null && batch.Revision <= row.Revision)
+            {
+                skipped++;
+                continue;
+            }
+
             if (change.Kind == IngestKind.Delete)
             {
                 if (row is null)
