@@ -1,5 +1,6 @@
 using ErpSync.Api.Data;
 using ErpSync.Api.Ingest;
+using ErpSync.Api.Runs;
 using ErpSync.Api.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,7 @@ builder.Services.AddDbContext<CloudDbContext>(options => options.UseSqlServer(cl
 // One ingester per synced table. "Scoped" = a new one per request, sharing that request's DbContext.
 builder.Services.AddScoped<ITableIngester, ItemIngester>();
 builder.Services.AddScoped<ITableIngester, ItemWarehouseIngester>();
+builder.Services.AddScoped<SyncRunRecorder>();
 
 // The clock, as a service, so tests could swap in a fake one.
 builder.Services.AddSingleton(TimeProvider.System);
@@ -73,6 +75,16 @@ app.MapPost("/api/ingest", async (
     {
         return Results.BadRequest(new { error = ex.Message });
     }
+});
+
+// The bridge reports how each table's sync went (#40), including failures it couldn't report at the time.
+app.MapPost("/api/sync-runs", async (
+    List<SyncRunDto> runs,
+    [FromServices] SyncRunRecorder recorder,
+    CancellationToken cancellationToken) =>
+{
+    var saved = await recorder.SaveAsync(runs, cancellationToken);
+    return Results.Ok(new { saved });
 });
 
 app.Run();

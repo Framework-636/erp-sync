@@ -10,11 +10,13 @@ public class CloudDbContext(DbContextOptions<CloudDbContext> options) : DbContex
 {
     public DbSet<Item> Items => Set<Item>();
     public DbSet<ItemWarehouse> ItemWarehouses => Set<ItemWarehouse>();
+    public DbSet<SyncRun> SyncRuns => Set<SyncRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Name the tables like the ERP (Item, not Items), so the two databases read the same.
         modelBuilder.Entity<Item>().ToTable("Item");
         modelBuilder.Entity<ItemWarehouse>().ToTable("ItemWarehouse");
+        modelBuilder.Entity<SyncRun>().ToTable("SyncRun");
     }
 }
