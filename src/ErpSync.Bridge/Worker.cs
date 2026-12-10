@@ -10,13 +10,16 @@ namespace ErpSync.Bridge;
 
 /// <summary>
 /// The bridge's main loop. Every cycle, for each table:
-///   read rows -> fingerprint them -> load last cycle's fingerprints -> compare -> log -> push to the API -> save.
+///   read rows -> fingerprint them -> load last cycle's fingerprints -> compare -> log -> push to the API -> save,
+/// then report how each table went (#40).
 /// A failed cycle is logged and the next one tries again; only Ctrl+C (or a service stop) ends the loop.
 /// </summary>
 public class Worker(
     IErpReader erpReader,
     IFingerprintStore store,
     IngestClient ingestClient,
+    SqliteRunQueue runQueue,
+    TimeProvider clock,
     IOptions<BridgeOptions> options,
     ILogger<Worker> logger) : BackgroundService
 {
@@ -61,31 +64,48 @@ public class Worker(
 
     private async Task RunCycleAsync(IEnumerable<TableDefinition> tables, CancellationToken cancellationToken)
     {
+        // Each table gets its own try/catch inside SyncTableAsync, so one failing table
+        // no longer stops the others, and every table gets a run report, good or bad.
         foreach (var table in tables)
         {
-            var stopwatch = Stopwatch.StartNew();
+            var report = await SyncTableAsync(table, cancellationToken);
+            await runQueue.EnqueueAsync(report, cancellationToken);
+        }
 
+        await SendRunReportsAsync(cancellationToken);
+    }
+
+    /// <summary>One table's read -> compare -> push -> save. Returns how it went instead of throwing.</summary>
+    private async Task<SyncRunReport> SyncTableAsync(TableDefinition table, CancellationToken cancellationToken)
+    {
+        var startedAt = clock.GetUtcNow();
+        var stopwatch = Stopwatch.StartNew();
+        int rowsRead = 0, inserts = 0, updates = 0, deletes = 0;
+        long? revision = null;
+
+        try
+        {
             var rows = await erpReader.ReadTableAsync(table, cancellationToken);
+            rowsRead = rows.Count;
             var current = rows.ToDictionary(r => r.Key, RowFingerprinter.Compute);
             var rowsByKey = rows.ToDictionary(r => r.Key);
             var previous = await store.LoadAsync(table.Name, cancellationToken);
 
             var changes = ChangeDetector.Compare(previous, current);
+            inserts = changes.Count(c => c.Kind == ChangeKind.Insert);
+            updates = changes.Count(c => c.Kind == ChangeKind.Update);
+            deletes = changes.Count(c => c.Kind == ChangeKind.Delete);
 
             if (changes.Count == 0)
             {
                 logger.LogInformation("{Table}: {Rows} rows, no changes ({Ms} ms)",
                     table.Name, rows.Count, stopwatch.ElapsedMilliseconds);
-                continue;
+                return Report(error: null);
             }
 
             logger.LogInformation(
                 "{Table}: {Rows} rows, {Inserts} inserts, {Updates} updates, {Deletes} deletes ({Ms} ms)",
-                table.Name, rows.Count,
-                changes.Count(c => c.Kind == ChangeKind.Insert),
-                changes.Count(c => c.Kind == ChangeKind.Update),
-                changes.Count(c => c.Kind == ChangeKind.Delete),
-                stopwatch.ElapsedMilliseconds);
+                table.Name, rows.Count, inserts, updates, deletes, stopwatch.ElapsedMilliseconds);
 
             foreach (var change in changes.Take(ExamplesToLog))
             {
@@ -98,10 +118,10 @@ public class Worker(
             }
 
             // Push to the API. If any request fails (API down, network, 401, 500), this throws,
-            // the cycle is logged as failed, and the save below never runs. Next cycle finds the
-            // same changes again and resends them with a newer revision. That's the retry (#38).
-            var revision = await store.NextRevisionAsync(cancellationToken);
-            var batches = BatchBuilder.Build(table, changes, rowsByKey, revision, options.Value.PushBatchSize);
+            // and the save below never runs. Next cycle finds the same changes again and resends
+            // them with a newer revision. That's the retry (#38).
+            revision = await store.NextRevisionAsync(cancellationToken);
+            var batches = BatchBuilder.Build(table, changes, rowsByKey, revision.Value, options.Value.PushBatchSize);
             int applied = 0, skipped = 0;
             foreach (var batch in batches)
             {
@@ -115,6 +135,43 @@ public class Worker(
 
             // Save last, only once the cloud has the changes.
             await store.ApplyAsync(table.Name, changes, cancellationToken);
+            return Report(error: null);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The ERP database is down, the API is down, the network blipped... Nothing was saved
+            // for this table, so its changes will be found again next cycle.
+            logger.LogError(ex, "{Table}: sync failed; will retry in {Seconds}s", table.Name, options.Value.IntervalSeconds);
+            return Report(error: ex.Message);
+        }
+
+        // Builds the report from whatever was known when the run ended (or failed).
+        SyncRunReport Report(string? error) => new(
+            Guid.NewGuid(), table.Name, startedAt, (int)stopwatch.ElapsedMilliseconds,
+            rowsRead, inserts, updates, deletes, revision, error);
+    }
+
+    /// <summary>
+    /// Sends waiting run reports, oldest first. If the API can't be reached they stay in the queue
+    /// for next cycle; a missing report never stops the sync itself.
+    /// </summary>
+    private async Task SendRunReportsAsync(CancellationToken cancellationToken)
+    {
+        var pending = await runQueue.LoadAsync(500, cancellationToken);
+        if (pending.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await ingestClient.ReportRunsAsync(pending.Select(p => p.Report).ToList(), cancellationToken);
+            await runQueue.DeleteAsync(pending.Select(p => p.Id).ToList(), cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Couldn't send {Count} run report(s); keeping them for next cycle. {Error}",
+                pending.Count, ex.Message);
         }
     }
 

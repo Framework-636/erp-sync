@@ -28,6 +28,7 @@ var statePath = Path.Combine(
     builder.Environment.ContentRootPath,
     builder.Configuration[$"{BridgeOptions.SectionName}:StatePath"] ?? "bridge-state.db");
 builder.Services.AddSingleton<IFingerprintStore>(new SqliteFingerprintStore(statePath));
+builder.Services.AddSingleton(new SqliteRunQueue(statePath));
 
 // The secret requests are signed with. Same value as the API's (see #34).
 var signingSecret = builder.Configuration["Signing:Secret"] ?? "";
