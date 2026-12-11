@@ -11,6 +11,12 @@
   --background: #f6f8fa;
   --surface: #ffffff;
   --border: #d0d7de;
+  --ok-bg: #dafbe1;
+  --ok-text: #1a7f37;
+  --warn-bg: #fff8c5;
+  --warn-text: #9a6700;
+  --bad-bg: #ffebe9;
+  --bad-text: #cf222e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -20,6 +26,12 @@
     --background: #0d1117;
     --surface: #161b22;
     --border: #30363d;
+    --ok-bg: #12261e;
+    --ok-text: #3fb950;
+    --warn-bg: #272115;
+    --warn-text: #d29922;
+    --bad-bg: #2d1517;
+    --bad-text: #f85149;
   }
 }
 
