@@ -1,8 +1,9 @@
 import "./App.css";
+import { FailuresView } from "./components/FailuresView";
 import { RecentChangesView } from "./components/RecentChangesView";
 import { TableStatusView } from "./components/TableStatusView";
 
-// The whole dashboard: one section per view. Failures (#54) comes next.
+// The whole dashboard: one section per view.
 function App() {
   return (
     <main className="page">
@@ -13,6 +14,7 @@ function App() {
 
       <TableStatusView />
       <RecentChangesView />
+      <FailuresView />
     </main>
   );
 }
