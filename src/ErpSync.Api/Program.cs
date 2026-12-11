@@ -1,3 +1,4 @@
+using ErpSync.Api.Dashboard;
 using ErpSync.Api.Data;
 using ErpSync.Api.Ingest;
 using ErpSync.Api.Runs;
@@ -26,6 +27,7 @@ builder.Services.AddDbContext<CloudDbContext>(options => options.UseSqlServer(cl
 builder.Services.AddScoped<ITableIngester, ItemIngester>();
 builder.Services.AddScoped<ITableIngester, ItemWarehouseIngester>();
 builder.Services.AddScoped<SyncRunRecorder>();
+builder.Services.AddScoped<DashboardQueries>();
 
 // The clock, as a service, so tests could swap in a fake one.
 builder.Services.AddSingleton(TimeProvider.System);
@@ -47,8 +49,10 @@ if (app.Environment.IsDevelopment())
 
 // Every /api request must be signed by the bridge (#34). /health and /openapi stay open,
 // because Azure and people need to reach those without the secret.
+// /api/dashboard is open too: the browser can't keep a secret, and those endpoints only read (M4 #48).
 app.UseWhen(
-    context => context.Request.Path.StartsWithSegments("/api"),
+    context => context.Request.Path.StartsWithSegments("/api")
+        && !context.Request.Path.StartsWithSegments("/api/dashboard"),
     api => api.UseMiddleware<SignatureVerificationMiddleware>(signingSecret));
 
 app.MapHealthChecks("/health");
@@ -86,5 +90,19 @@ app.MapPost("/api/sync-runs", async (
     var saved = await recorder.SaveAsync(runs, cancellationToken);
     return Results.Ok(new { saved });
 });
+
+// Read-only data for the dashboard (M4). MapGroup puts all three under /api/dashboard.
+// Only GETs are mapped here, so nothing under this unsigned path can change data.
+var dashboard = app.MapGroup("/api/dashboard");
+
+dashboard.MapGet("/tables", (DashboardQueries queries, CancellationToken cancellationToken) =>
+    queries.GetTableStatusAsync(cancellationToken));
+
+// ?take=50 is optional; ASP.NET Core fills "take" from the query string, or uses the default.
+dashboard.MapGet("/changes", (DashboardQueries queries, CancellationToken cancellationToken, int take = 50) =>
+    queries.GetRecentChangesAsync(take, cancellationToken));
+
+dashboard.MapGet("/failures", (DashboardQueries queries, CancellationToken cancellationToken, int take = 20) =>
+    queries.GetFailuresAsync(take, cancellationToken));
 
 app.Run();
