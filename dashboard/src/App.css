@@ -135,3 +135,21 @@ th {
     background: transparent;
   }
 }
+
+/* --- #54: failures --- */
+
+/* Keep dates and durations on one line; let the error text take the remaining width and wrap. */
+.nowrap {
+  white-space: nowrap;
+}
+
+.error-text {
+  color: var(--bad-text);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
