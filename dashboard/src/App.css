@@ -97,3 +97,41 @@ th {
   background: var(--bad-bg);
   color: var(--bad-text);
 }
+
+/* --- #52: recent changes --- */
+
+/* A long list scrolls inside its card instead of stretching the page. */
+.scroll {
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+/* Keep the column headings visible while the list scrolls under them. */
+.scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+
+.mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.empty {
+  color: var(--muted);
+}
+
+/* Rows that arrived in the latest refresh glow, then fade back over 3 seconds. */
+.row-new td {
+  animation: flash 3s ease-out;
+}
+
+@keyframes flash {
+  from {
+    background: var(--ok-bg);
+  }
+  to {
+    background: transparent;
+  }
+}
