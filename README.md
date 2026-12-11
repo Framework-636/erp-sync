@@ -187,6 +187,26 @@ dotnet ef database update --project src/ErpSync.Api
 
 Start the API with `dotnet run --project src/ErpSync.Api`. `http://localhost:5147/health` should answer `Healthy`.
 
+### 7. Run the bridge, the simulator and the dashboard
+
+In separate PowerShell windows from the repo root:
+
+```powershell
+dotnet run --project src/ErpSync.Api
+dotnet run --project src/ErpSync.Bridge
+dotnet run --project src/ErpSync.ErpSimulator -- run
+```
+
+Then start the dashboard (needs Node.js 22.12 or later):
+
+```powershell
+cd dashboard
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 to see each table's status, the latest changes and any failures, refreshed every 5 seconds.
+
 ## About
 
 Built by Mitch Tully, founder of Framework Marketing. I connect ERPs to websites, marketplaces, and shipping systems.
