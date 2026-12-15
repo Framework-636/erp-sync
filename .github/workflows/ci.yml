@@ -1,0 +1,63 @@
+# Build and test on every push and every pull request (#65).
+# GitHub reads every .yml file in .github/workflows/ and runs it when its "on:" events happen.
+name: CI
+
+on:
+  push:            # any branch, so you see red/green before you even open a PR
+  pull_request:    # and again on the PR itself, so the result shows on the PR page
+  workflow_dispatch: # adds a "Run workflow" button on the Actions tab
+
+# Read-only access to the repo is all this workflow needs.
+permissions:
+  contents: read
+
+# If you push twice quickly, cancel the older run on that branch instead of running both.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Job 1: the .NET solution (simulator, bridge, API, both test projects).
+  dotnet:
+    name: .NET build and test
+    runs-on: ubuntu-latest   # a fresh Linux VM from GitHub, thrown away after the run
+    steps:
+      - uses: actions/checkout@v6          # gets the repo's code onto the VM
+
+      - uses: actions/setup-dotnet@v5      # installs the SDK version named in global.json
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore erp-sync.slnx
+
+      - name: Build
+        run: dotnet build erp-sync.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test erp-sync.slnx --configuration Release --no-build --logger "console;verbosity=normal"
+
+  # Job 2: the React dashboard. Runs at the same time as job 1, on its own VM.
+  dashboard:
+    name: Dashboard lint and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard   # every "run:" below happens inside dashboard/
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24             # current Node LTS; Vite needs 22.12 or newer
+          cache: npm                   # reuse downloaded packages between runs
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install
+        run: npm ci                    # like npm install, but exactly what package-lock.json says
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build             # type-checks with tsc, then bundles into dist/
