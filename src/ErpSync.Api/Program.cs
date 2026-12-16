@@ -21,7 +21,10 @@ var cloudConnectionString = builder.Configuration.GetConnectionString("Cloud")
         "Connection string 'Cloud' is missing. Set it with dotnet user-secrets (see README).");
 
 // Register the DbContext so endpoints can ask for a CloudDbContext and get one per request.
-builder.Services.AddDbContext<CloudDbContext>(options => options.UseSqlServer(cloudConnectionString));
+// EnableRetryOnFailure: if Azure SQL drops a connection for a moment (failover, maintenance),
+// EF Core waits briefly and tries the same command again instead of failing the request.
+builder.Services.AddDbContext<CloudDbContext>(options =>
+    options.UseSqlServer(cloudConnectionString, sqlServer => sqlServer.EnableRetryOnFailure()));
 
 // One ingester per synced table. "Scoped" = a new one per request, sharing that request's DbContext.
 builder.Services.AddScoped<ITableIngester, ItemIngester>();
