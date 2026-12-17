@@ -32,6 +32,15 @@ builder.Services.AddScoped<ITableIngester, ItemWarehouseIngester>();
 builder.Services.AddScoped<SyncRunRecorder>();
 builder.Services.AddScoped<DashboardQueries>();
 
+// CORS: which other web addresses may call this API from a browser (M5 #63).
+// The dashboard runs at a different address (Azure Static Web Apps), so the browser asks
+// the API "may this page read your answers?" and only lets the page see them if the API says yes.
+// The list comes from config: Cors:AllowedOrigins (in Azure: Cors__AllowedOrigins__0, __1, ...).
+// Locally it's empty: Vite's proxy makes the dashboard and API look like one site.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+    policy.WithOrigins(allowedOrigins).WithMethods("GET")));
+
 // The clock, as a service, so tests could swap in a fake one.
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -49,6 +58,9 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+// Adds the CORS answer to responses for allowed origins. Must come before the endpoints.
+app.UseCors();
 
 // Every /api request must be signed by the bridge (#34). /health and /openapi stay open,
 // because Azure and people need to reach those without the secret.
