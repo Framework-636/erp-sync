@@ -1,0 +1,83 @@
+# Deploy the API and the dashboard to Azure on every merge to main (#67).
+# Each job checks its own part first (tests / lint + build) and only deploys if that passes.
+name: Deploy
+
+on:
+  push:
+    branches: [main]   # a merged PR is a push to main
+  workflow_dispatch:   # "Run workflow" button, to redeploy without a new commit
+
+permissions:
+  contents: read       # read the repo
+  id-token: write      # let the job ask GitHub for a short-lived OIDC token to sign in to Azure
+
+# Never run two deploys at once; a newer merge waits for the running deploy to finish.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  api:
+    name: Test and deploy the API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Test
+        run: dotnet test erp-sync.slnx --configuration Release
+
+      - name: Publish
+        run: dotnet publish src/ErpSync.Api --configuration Release --output publish/api
+
+      - name: Zip
+        # Same as tar on your PC: zip the folder's contents so the DLLs sit at the top of the zip.
+        run: cd publish/api && zip -r ../api.zip .
+
+      - name: Sign in to Azure (no stored password)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy
+        # The exact command you ran by hand in #62.
+        run: >
+          az webapp deploy
+          --resource-group rg-erpsync
+          --name erpsync-api-5342
+          --src-path publish/api.zip
+          --type zip
+          --clean true
+
+  dashboard:
+    name: Build and deploy the dashboard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install, lint, build
+        working-directory: dashboard
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+      - name: Deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: dashboard/dist   # the page we just built
+          skip_app_build: true           # already built above
+          skip_api_build: true           # we have no Static Web Apps functions
