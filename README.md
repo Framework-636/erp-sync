@@ -2,7 +2,13 @@
 
 Near-real-time sync from an on-premise ERP to the cloud: a C# bridge service that detects changes, an ASP.NET Core API that receives them, and a React dashboard that shows what synced and what failed.
 
-**Status:** in progress. Target for a live demo: December 18, 2026. Progress is tracked in [Milestones](../../milestones) and [Issues](../../issues).
+[![CI](https://github.com/Framework-636/erp-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/Framework-636/erp-sync/actions/workflows/ci.yml) [![Deploy](https://github.com/Framework-636/erp-sync/actions/workflows/deploy.yml/badge.svg)](https://github.com/Framework-636/erp-sync/actions/workflows/deploy.yml)
+
+**Live demo:** [calm-field-091e4ce10.6.azurestaticapps.net](https://calm-field-091e4ce10.6.azurestaticapps.net). The dashboard shows the cloud copy as the bridge on my PC keeps it in sync. When my PC is off, it shows the last synced data and how far behind it is.
+
+![The live dashboard: per-table status, recent changes and failures](docs/images/dashboard.png)
+
+**Status:** live on Azure since December 17, 2026. Hardening (M6) is ongoing. Progress is tracked in [Milestones](../../milestones) and [Issues](../../issues).
 
 ## Why this exists
 
@@ -57,9 +63,11 @@ The ERP reader sits behind an interface. This repo ships a reader for the simula
 | Dashboard      | React, TypeScript                                    |
 | Tests          | xUnit                                                |
 | Pipeline       | GitHub Actions                                       |
-| Hosting        | Azure                                                |
+| Hosting        | Azure App Service (API), Static Web Apps (dashboard) |
 
 ## Plan
+
+Milestones 0 to 5 are done. Notes for each are in [docs/notes](docs/notes).
 
 | #   | Milestone                           | Target  | Done when                                                                |
 | --- | ----------------------------------- | ------- | ------------------------------------------------------------------------ |
@@ -70,6 +78,19 @@ The ERP reader sits behind an interface. This repo ships a reader for the simula
 | 4   | Dashboard                           | Dec 14  | One page shows per-table status, recent changes, and failures            |
 | 5   | Deploy and pipeline                 | Dec 18  | Live on Azure, and a push to GitHub deploys automatically                |
 | 6   | Hardening                           | ongoing | Message queue, Microsoft sign-in, Windows service install                |
+
+## How it runs in Azure
+
+| Piece          | Azure service               | Tier          |
+| -------------- | --------------------------- | ------------- |
+| API            | App Service, Linux, .NET 10 | Free (F1)     |
+| Cloud database | Azure SQL Database          | Basic (5 DTU) |
+| Dashboard      | Static Web Apps             | Free          |
+
+- **Every push** runs the build, the tests, and the dashboard's lint and build ([`ci.yml`](.github/workflows/ci.yml)).
+- **Every merge to `main`** tests and deploys the API and the dashboard ([`deploy.yml`](.github/workflows/deploy.yml)). GitHub signs in to Azure with OpenID Connect, so no Azure password is stored in GitHub.
+- Secrets (the database connection string, the request-signing key) live only in App Service settings and in .NET user secrets on my PC. None are in this repo.
+- The bridge runs on my PC, like it would on an office server, and pushes over HTTPS with signed requests.
 
 ## Scope limits
 
